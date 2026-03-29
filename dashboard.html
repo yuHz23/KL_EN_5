@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EfficientNetB5 — Diabetic Retinopathy Dashboard</title>
+<style>
+:root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --border: #2a2d3a;
+    --accent: #6366f1;
+    --accent2: #8b5cf6;
+    --green: #22c55e;
+    --red: #ef4444;
+    --yellow: #eab308;
+    --blue: #3b82f6;
+    --cyan: #06b6d4;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --radius: 12px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+/* NAV */
+.nav { display:flex; align-items:center; padding:16px 32px; background:var(--card); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; }
+.nav-logo { font-size:20px; font-weight:700; margin-right:40px; }
+.nav-logo span { color:var(--accent); }
+.nav-tabs { display:flex; gap:4px; }
+.nav-tab { padding:8px 20px; border-radius:8px; cursor:pointer; color:var(--muted); font-weight:500; transition:all .2s; border:none; background:none; font-size:14px; }
+.nav-tab:hover { color:var(--text); background:rgba(99,102,241,.1); }
+.nav-tab.active { color:var(--accent); background:rgba(99,102,241,.15); }
+
+/* LAYOUT */
+.page { display:none; padding:32px; max-width:1400px; margin:0 auto; }
+.page.active { display:block; }
+.grid { display:grid; gap:20px; }
+.grid-2 { grid-template-columns: 1fr 1fr; }
+.grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+.grid-4 { grid-template-columns: repeat(4, 1fr); }
+.grid-5 { grid-template-columns: repeat(5, 1fr); }
+
+/* CARDS */
+.card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:24px; }
+.card-title { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:12px; }
+.card-value { font-size:28px; font-weight:700; }
+.card-sub { font-size:13px; color:var(--muted); margin-top:4px; }
+
+/* STAT CARDS */
+.stat-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; margin-bottom:12px; }
+
+/* TABLE */
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; padding:10px 16px; border-bottom:1px solid var(--border); font-size:14px; }
+th { color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+td { color:var(--text); }
+tr:last-child td { border-bottom:none; }
+
+/* BARS */
+.bar-container { display:flex; align-items:center; gap:12px; margin:8px 0; }
+.bar-label { min-width:100px; font-size:13px; color:var(--muted); }
+.bar-track { flex:1; height:24px; background:rgba(255,255,255,.05); border-radius:6px; overflow:hidden; position:relative; }
+.bar-fill { height:100%; border-radius:6px; transition:width .6s ease; display:flex; align-items:center; padding-left:8px; font-size:12px; font-weight:600; }
+.bar-count { min-width:50px; text-align:right; font-size:13px; color:var(--muted); }
+
+/* CHART */
+.chart-container { position:relative; width:100%; }
+.chart-container canvas { width:100% !important; }
+.chart-img { width:100%; border-radius:8px; }
+
+/* PREDICT */
+.upload-zone { border:2px dashed var(--border); border-radius:var(--radius); padding:60px 40px; text-align:center; cursor:pointer; transition:all .3s; }
+.upload-zone:hover, .upload-zone.dragover { border-color:var(--accent); background:rgba(99,102,241,.05); }
+.upload-zone h3 { margin-bottom:8px; }
+.upload-zone p { color:var(--muted); font-size:14px; }
+.preview-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:20px; margin-top:20px; }
+.preview-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.preview-card img { width:100%; height:200px; object-fit:cover; }
+.preview-info { padding:16px; }
+.result-label { font-size:18px; font-weight:700; margin-bottom:8px; }
+.result-conf { font-size:14px; color:var(--muted); margin-bottom:12px; }
+.prob-bar { display:flex; align-items:center; gap:8px; margin:4px 0; font-size:12px; }
+.prob-bar .name { min-width:90px; color:var(--muted); }
+.prob-bar .track { flex:1; height:16px; background:rgba(255,255,255,.05); border-radius:4px; overflow:hidden; }
+.prob-bar .fill { height:100%; border-radius:4px; transition:width .4s; }
+.prob-bar .pct { min-width:45px; text-align:right; }
+
+/* SEVERITY COLORS */
+.severity-0 { color:#22c55e; } .bg-0 { background:#22c55e; }
+.severity-1 { color:#eab308; } .bg-1 { background:#eab308; }
+.severity-2 { color:#f97316; } .bg-2 { background:#f97316; }
+.severity-3 { color:#ef4444; } .bg-3 { background:#ef4444; }
+.severity-4 { color:#dc2626; } .bg-4 { background:#dc2626; }
+
+/* LOADING */
+.spinner { display:inline-block; width:20px; height:20px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .6s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* TOGGLE */
+.toggle-group { display:flex; gap:4px; background:var(--bg); border-radius:8px; padding:4px; }
+.toggle-btn { padding:6px 16px; border-radius:6px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:13px; transition:all .2s; }
+.toggle-btn.active { background:var(--accent); color:white; }
+
+/* PIPELINE */
+.pipeline { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:16px 0; }
+.pipeline-step { padding:8px 16px; background:rgba(99,102,241,.1); border:1px solid rgba(99,102,241,.2); border-radius:8px; font-size:13px; }
+.pipeline-arrow { color:var(--muted); }
+
+/* RESPONSIVE */
+@media (max-width:900px) {
+    .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns:1fr; }
+    .nav { flex-wrap:wrap; padding:12px 16px; }
+    .page { padding:16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+    <div class="nav-logo"><span>DR</span> Dashboard</div>
+    <div class="nav-tabs">
+        <button class="nav-tab active" onclick="switchTab('overview')">Overview</button>
+        <button class="nav-tab" onclick="switchTab('data')">Data</button>
+        <button class="nav-tab" onclick="switchTab('model')">Model</button>
+        <button class="nav-tab" onclick="switchTab('training')">Training</button>
+        <button class="nav-tab" onclick="switchTab('predict')">Predict</button>
+    </div>
+</nav>
+
+<!-- ==================== OVERVIEW ==================== -->
+<div id="overview" class="page active">
+    <h2 style="margin-bottom:24px;">Project Overview</h2>
+
+    <div class="grid grid-4" style="margin-bottom:24px;">
+        <div class="card">
+            <div class="stat-icon" style="background:rgba(99,102,241,.15); color:var(--accent);">B5</div>
+            <div class="card-title">Model</div>
+            <div class="card-value">EfficientNet-B5</div>
+            <div class="card-sub">28.35M parameters</div>
+        </div>
+        <div class="card">
+            <div class="stat-icon" style="background:rgba(34,197,94,.15); color:var(--green);">5</div>
+            <div class="card-title">Classes</div>
+            <div class="card-value">5 DR Grades</div>
+            <div class="card-sub">No DR, Mild, Moderate, Severe, Proliferative</div>
+        </div>
+        <div class="card">
+            <div class="stat-icon" style="background:rgba(59,130,246,.15); color:var(--blue);">384</div>
+            <div class="card-title">Input Size</div>
+            <div class="card-value">384 x 384</div>
+            <div class="card-sub">RGB with 6-step preprocessing</div>
+        </div>
+        <div class="card">
+            <div class="stat-icon" style="background:rgba(234,179,8,.15); color:var(--yellow);">XPU</div>
+            <div class="card-title">Device</div>
+            <div class="card-value">Intel Arc 130V</div>
+            <div class="card-sub">16.5 GB shared VRAM</div>
+        </div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">8 Improvements Applied</div>
+            <table>
+                <tr><td style="color:var(--accent);">1</td><td>Circle Crop</td><td style="color:var(--muted);">Remove black borders</td></tr>
+                <tr><td style="color:var(--accent);">2</td><td>Auto Brightness</td><td style="color:var(--muted);">Normalize illumination</td></tr>
+                <tr><td style="color:var(--accent);">3</td><td>Bilateral Denoising</td><td style="color:var(--muted);">Denoise + preserve edges</td></tr>
+                <tr><td style="color:var(--accent);">4</td><td>Green Channel CLAHE</td><td style="color:var(--muted);">Enhance blood vessels</td></tr>
+                <tr><td style="color:var(--accent);">5</td><td>Image Size 300 &rarr; 384</td><td style="color:var(--muted);">More detail</td></tr>
+                <tr><td style="color:var(--accent);">6</td><td>Label Smoothing Focal Loss</td><td style="color:var(--muted);">&gamma;=2.0, &epsilon;=0.05</td></tr>
+                <tr><td style="color:var(--accent);">7</td><td>OneCycleLR</td><td style="color:var(--muted);">Better LR scheduling</td></tr>
+                <tr><td style="color:var(--accent);">8</td><td>TTA (5 augmentations)</td><td style="color:var(--muted);">Ensemble-like inference</td></tr>
+            </table>
+        </div>
+        <div class="card">
+            <div class="card-title">Preprocessing Pipeline</div>
+            <div class="pipeline">
+                <div class="pipeline-step">Raw Image</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Circle Crop</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Auto Brightness</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Bilateral Denoise</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Green CLAHE</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Gaussian Blur Sub</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Resize 384x384</div>
+            </div>
+            <div class="card-title" style="margin-top:24px;">Training Strategy</div>
+            <div class="pipeline">
+                <div class="pipeline-step">Freeze Backbone (2 ep)</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Unfreeze All</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">AdamW + OneCycleLR</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Mixup &alpha;=0.3</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Grad Clip 1.0</div>
+            </div>
+            <div class="card-title" style="margin-top:24px;">XPU Optimizations</div>
+            <div class="pipeline">
+                <div class="pipeline-step">Grad Accumulation x4</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Mixed Precision (fp16)</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Memory Cleanup/batch</div>
+                <div class="pipeline-arrow">&rarr;</div>
+                <div class="pipeline-step">Epoch Checkpoint</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== DATA ==================== -->
+<div id="data" class="page">
+    <h2 style="margin-bottom:24px;">Dataset — APTOS 2019</h2>
+
+    <div class="grid grid-3" style="margin-bottom:24px;">
+        <div class="card">
+            <div class="card-title">Total Samples</div>
+            <div class="card-value">3,662</div>
+            <div class="card-sub">Train: 2,929 | Val: 733 (80/20 split)</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Image Format</div>
+            <div class="card-value">PNG</div>
+            <div class="card-sub">Fundus photographs, various resolutions</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Class Balance</div>
+            <div class="card-value">Imbalanced</div>
+            <div class="card-sub">WeightedRandomSampler applied</div>
+        </div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">Training Set Distribution (2,929)</div>
+            <div id="train-dist"></div>
+        </div>
+        <div class="card">
+            <div class="card-title">Validation Set Distribution (733)</div>
+            <div id="val-dist"></div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+        <div class="card-title">Class Details</div>
+        <table>
+            <thead>
+                <tr><th>Grade</th><th>Label</th><th>Description</th><th>Train</th><th>Val</th><th>Total</th><th>%</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="severity-0">0</td><td>No DR</td><td>Normal retina</td><td>1,444</td><td>361</td><td>1,805</td><td>49.3%</td></tr>
+                <tr><td class="severity-1">1</td><td>Mild</td><td>Few microaneurysms</td><td>296</td><td>74</td><td>370</td><td>10.1%</td></tr>
+                <tr><td class="severity-2">2</td><td>Moderate</td><td>More than mild NPDR</td><td>799</td><td>200</td><td>999</td><td>27.3%</td></tr>
+                <tr><td class="severity-3">3</td><td>Severe</td><td>Severe NPDR</td><td>154</td><td>39</td><td>193</td><td>5.3%</td></tr>
+                <tr><td class="severity-4">4</td><td>Proliferative</td><td>Neovascularization / PDR</td><td>236</td><td>59</td><td>295</td><td>8.1%</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ==================== MODEL ==================== -->
+<div id="model" class="page">
+    <h2 style="margin-bottom:24px;">Model Architecture</h2>
+
+    <div class="grid grid-3" style="margin-bottom:24px;">
+        <div class="card">
+            <div class="card-title">Backbone</div>
+            <div class="card-value">EfficientNet-B5</div>
+            <div class="card-sub">ImageNet pretrained (timm)</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Total Parameters</div>
+            <div class="card-value">28.35M</div>
+            <div class="card-sub">28,351,029 trainable params</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Checkpoint Size</div>
+            <div class="card-value">~110 MB</div>
+            <div class="card-sub">best_improved_efficientnetb5.pth</div>
+        </div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <div class="card-title">Architecture</div>
+            <table>
+                <tr><th>Component</th><th>Details</th></tr>
+                <tr><td>Backbone</td><td>EfficientNet-B5 (MBConv blocks, SE attention)</td></tr>
+                <tr><td>Input</td><td>3 x 384 x 384 (RGB, ImageNet normalized)</td></tr>
+                <tr><td>Feature Extractor</td><td>Compound scaling (depth/width/resolution)</td></tr>
+                <tr><td>Pooling</td><td>Global Average Pooling</td></tr>
+                <tr><td>Dropout</td><td>0.3</td></tr>
+                <tr><td>Classifier</td><td>Linear(2048 &rarr; 5)</td></tr>
+                <tr><td>Output</td><td>5 logits (softmax for probabilities)</td></tr>
+            </table>
+        </div>
+        <div class="card">
+            <div class="card-title">Training Configuration</div>
+            <table>
+                <tr><th>Param</th><th>Value</th></tr>
+                <tr><td>Optimizer</td><td>AdamW (weight_decay=1e-4)</td></tr>
+                <tr><td>Learning Rate</td><td>5e-5 (base), max_lr = 1.5e-4</td></tr>
+                <tr><td>Scheduler</td><td>OneCycleLR (per-batch stepping)</td></tr>
+                <tr><td>Batch Size</td><td>2 (physical) x 4 (accum) = 8 effective</td></tr>
+                <tr><td>Epochs</td><td>25 (freeze 2 + unfreeze 23)</td></tr>
+                <tr><td>Loss</td><td>Label Smoothing Focal Loss (&gamma;=2.0, &epsilon;=0.05)</td></tr>
+                <tr><td>Mixup</td><td>&alpha;=0.3, 50% probability</td></tr>
+                <tr><td>Gradient Clipping</td><td>max_norm = 1.0</td></tr>
+                <tr><td>Mixed Precision</td><td>fp16 autocast (XPU)</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+        <div class="card-title">Data Augmentation</div>
+        <div class="grid grid-2" style="margin-top:12px;">
+            <div>
+                <h4 style="margin-bottom:12px; color:var(--accent);">Training Transforms</h4>
+                <table>
+                    <tr><td>HorizontalFlip</td><td>p=0.5</td></tr>
+                    <tr><td>VerticalFlip</td><td>p=0.5</td></tr>
+                    <tr><td>ShiftScaleRotate</td><td>shift=0.1, scale=0.15, rotate=45&deg;, p=0.5</td></tr>
+                    <tr><td>ColorJitter</td><td>brightness/contrast/sat=0.2, hue=0.1, p=0.3</td></tr>
+                    <tr><td>CoarseDropout</td><td>8 holes, 32x32, p=0.3</td></tr>
+                    <tr><td>Normalize</td><td>ImageNet mean/std</td></tr>
+                </table>
+            </div>
+            <div>
+                <h4 style="margin-bottom:12px; color:var(--green);">TTA Transforms (Inference)</h4>
+                <table>
+                    <tr><td>1</td><td>Original (no augmentation)</td></tr>
+                    <tr><td>2</td><td>Horizontal Flip</td></tr>
+                    <tr><td>3</td><td>Vertical Flip</td></tr>
+                    <tr><td>4</td><td>Rotate 90&deg;</td></tr>
+                    <tr><td>5</td><td>Rotate 270&deg;</td></tr>
+                </table>
+                <div class="card-sub" style="margin-top:8px;">Final prediction = average of 5 outputs</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== TRAINING ==================== -->
+<div id="training" class="page">
+    <h2 style="margin-bottom:24px;">Training Results</h2>
+
+    <div class="grid grid-4" style="margin-bottom:24px;" id="metrics-cards">
+        <div class="card"><div class="card-title">Best Val Accuracy</div><div class="card-value" id="m-acc">—</div></div>
+        <div class="card"><div class="card-title">Best Val Loss</div><div class="card-value" id="m-loss">—</div></div>
+        <div class="card"><div class="card-title">Epochs Trained</div><div class="card-value" id="m-epochs">—</div></div>
+        <div class="card"><div class="card-title">Status</div><div class="card-value" id="m-status">—</div></div>
+    </div>
+
+
+    <div class="card" style="margin-bottom:24px;">
+        <div class="card-title">Training Curves — Epoch Details</div>
+        <div class="grid grid-2" style="margin-top:16px; margin-bottom:20px;">
+            <div style="position:relative; height:280px;">
+                <canvas id="loss-chart-2"></canvas>
+            </div>
+            <div style="position:relative; height:280px;">
+                <canvas id="acc-chart-2"></canvas>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table id="epoch-table">
+                <thead>
+                    <tr>
+                        <th>Epoch</th>
+                        <th>Phase</th>
+                        <th>Train Loss</th>
+                        <th>Val Loss</th>
+                        <th>Train Acc</th>
+                        <th>Val Acc</th>
+                        <th>Note</th>
+                    </tr>
+                </thead>
+                <tbody id="epoch-tbody">
+                    <tr><td colspan="7" style="color:var(--muted); text-align:center;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+        <div class="card-title">Confusion Matrix</div>
+        <div style="text-align:center; background:#1e2028; border-radius:8px; padding:12px;">
+            <img class="chart-img" style="max-width:600px; border-radius:8px; filter:invert(0.88) hue-rotate(180deg);" src="improved_confusion_matrix.png" onerror="this.parentElement.innerHTML='<p style=color:var(--muted)>File not found — run: python run_evaluation.py</p>';">
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+        <div class="card-title">Baseline Comparison</div>
+        <table>
+            <thead>
+                <tr><th>Metric</th><th>Baseline (B3)</th><th>Improved (B5)</th><th>Delta</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>Accuracy</td><td>0.8336</td><td id="cmp-acc">—</td><td id="cmp-acc-d">—</td></tr>
+                <tr><td>Precision</td><td>0.6966</td><td id="cmp-prec">—</td><td id="cmp-prec-d">—</td></tr>
+                <tr><td>Recall</td><td>0.6910</td><td id="cmp-rec">—</td><td id="cmp-rec-d">—</td></tr>
+                <tr><td>F1</td><td>0.6927</td><td id="cmp-f1">—</td><td id="cmp-f1-d">—</td></tr>
+                <tr><td>QWK</td><td>0.8809</td><td id="cmp-qwk">—</td><td id="cmp-qwk-d">—</td></tr>
+                <tr><td>AUC</td><td>0.9217</td><td id="cmp-auc">—</td><td id="cmp-auc-d">—</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ==================== PREDICT ==================== -->
+<div id="predict" class="page">
+    <h2 style="margin-bottom:8px;">Predict Diabetic Retinopathy</h2>
+    <p style="color:var(--muted); margin-bottom:24px;">Upload fundus images to classify DR severity (0-4)</p>
+
+    <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px;">
+        <span style="color:var(--muted); font-size:14px;">Mode:</span>
+        <div class="toggle-group">
+            <button class="toggle-btn active" onclick="setTTA(true, this)">TTA (Accurate)</button>
+            <button class="toggle-btn" onclick="setTTA(false, this)">Fast</button>
+        </div>
+        <span style="color:var(--muted); font-size:13px;" id="tta-desc">5 augmentations averaged</span>
+    </div>
+
+    <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <h3>Drop images here or click to upload</h3>
+        <p>Supports PNG, JPG, JPEG, BMP, TIFF</p>
+    </div>
+    <input type="file" id="file-input" multiple accept="image/*" style="display:none">
+
+    <div class="preview-grid" id="results-grid"></div>
+</div>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+<!-- ==================== SCRIPTS ==================== -->
+<script>
+// Tab switching
+function switchTab(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(name).classList.add('active');
+    event.target.classList.add('active');
+}
+
+// Data distribution bars
+function renderDistribution(containerId, data, total) {
+    const colors = ['#22c55e', '#eab308', '#f97316', '#ef4444', '#dc2626'];
+    const names = ['No DR', 'Mild', 'Moderate', 'Severe', 'Proliferative'];
+    let html = '';
+    data.forEach((count, i) => {
+        const pct = (count / total * 100).toFixed(1);
+        const width = (count / Math.max(...data) * 100).toFixed(0);
+        html += `
+        <div class="bar-container">
+            <div class="bar-label">${names[i]}</div>
+            <div class="bar-track">
+                <div class="bar-fill" style="width:${width}%; background:${colors[i]};">${pct}%</div>
+            </div>
+            <div class="bar-count">${count.toLocaleString()}</div>
+        </div>`;
+    });
+    document.getElementById(containerId).innerHTML = html;
+}
+renderDistribution('train-dist', [1444, 296, 799, 154, 236], 2929);
+renderDistribution('val-dist', [361, 74, 200, 39, 59], 733);
+
+// Chart.js global config for dark theme
+Chart.defaults.color = '#94a3b8';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+Chart.defaults.font.family = 'Segoe UI, system-ui, sans-serif';
+
+let lossChart2 = null, accChart2 = null;
+
+function createChart(canvasId, trainData, valData, label) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    const epochs = trainData.map((_, i) => i + 1);
+
+    return new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: epochs,
+            datasets: [
+                {
+                    label: 'Train ' + label,
+                    data: trainData,
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99,102,241,0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#6366f1',
+                    pointBorderColor: '#1a1d27',
+                    pointBorderWidth: 2,
+                    borderWidth: 2.5,
+                },
+                {
+                    label: 'Val ' + label,
+                    data: valData,
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239,68,68,0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#ef4444',
+                    pointBorderColor: '#1a1d27',
+                    pointBorderWidth: 2,
+                    borderWidth: 2.5,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    labels: { padding: 16, usePointStyle: true, pointStyle: 'circle' }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(26,29,39,0.95)',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    borderWidth: 1,
+                    titleColor: '#e2e8f0',
+                    bodyColor: '#e2e8f0',
+                    padding: 12,
+                    callbacks: {
+                        label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(4)
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    title: { display: true, text: 'Epoch', color: '#94a3b8' },
+                    grid: { color: 'rgba(255,255,255,0.04)' },
+                    ticks: { maxTicksLimit: 15 }
+                },
+                y: {
+                    title: { display: true, text: label, color: '#94a3b8' },
+                    grid: { color: 'rgba(255,255,255,0.04)' },
+                    ticks: {
+                        callback: v => v.toFixed(3)
+                    }
+                }
+            }
+        }
+    });
+}
+
+async function loadHistory() {
+    try {
+        const res = await fetch('/api/history');
+        const data = await res.json();
+        if (!data) {
+            document.getElementById('m-status').textContent = 'Not trained yet';
+            document.getElementById('m-status').style.color = 'var(--yellow)';
+            return;
+        }
+
+        const epochs = data.train_loss.length;
+        const bestAcc = Math.max(...data.val_acc);
+        const bestLoss = Math.min(...data.val_loss);
+
+        document.getElementById('m-acc').textContent = bestAcc.toFixed(4);
+        document.getElementById('m-loss').textContent = bestLoss.toFixed(4);
+        document.getElementById('m-epochs').textContent = epochs;
+        document.getElementById('m-status').textContent = epochs >= 25 ? 'Complete' : 'In Progress';
+        document.getElementById('m-status').style.color = epochs >= 25 ? 'var(--green)' : 'var(--yellow)';
+
+        if (lossChart2) lossChart2.destroy();
+        if (accChart2) accChart2.destroy();
+        lossChart2 = createChart('loss-chart-2', data.train_loss, data.val_loss, 'Loss');
+        accChart2 = createChart('acc-chart-2', data.train_acc, data.val_acc, 'Accuracy');
+
+        // Epoch detail table
+        const tbody = document.getElementById('epoch-tbody');
+        const freezeEpochs = 2;
+        let bestAccVal = 0, bestEpoch = 0;
+        data.val_acc.forEach((v, i) => { if (v > bestAccVal) { bestAccVal = v; bestEpoch = i; } });
+
+        let rows = '';
+        for (let i = 0; i < epochs; i++) {
+            const phase = i < freezeEpochs ? 'Freeze' : (i === freezeEpochs ? 'Unfreeze' : 'Fine-tune');
+            const phaseColor = i < freezeEpochs ? 'var(--yellow)' : 'var(--green)';
+            const isBest = i === bestEpoch;
+            const tl = data.train_loss[i], vl = data.val_loss[i];
+            const ta = data.train_acc[i], va = data.val_acc[i];
+            const note = isBest ? '<span style="color:var(--accent); font-weight:600;">Best Model Saved</span>' : '';
+            const rowStyle = isBest ? 'background:rgba(99,102,241,0.08);' : '';
+
+            rows += `<tr style="${rowStyle}">
+                <td style="font-weight:600;">${i + 1}</td>
+                <td style="color:${phaseColor};">${phase}</td>
+                <td>${tl.toFixed(4)}</td>
+                <td>${vl.toFixed(4)}</td>
+                <td>${(ta * 100).toFixed(2)}%</td>
+                <td style="font-weight:${isBest ? '700' : '400'}; color:${isBest ? 'var(--accent)' : 'var(--text)'};">${(va * 100).toFixed(2)}%</td>
+                <td>${note}</td>
+            </tr>`;
+        }
+        tbody.innerHTML = rows;
+
+    } catch(e) {
+        console.log('No history available', e);
+        document.getElementById('epoch-tbody').innerHTML = '<tr><td colspan="7" style="color:var(--muted); text-align:center;">No training data — run training first</td></tr>';
+    }
+}
+
+loadHistory();
+
+// Load evaluation metrics for baseline comparison
+async function loadMetrics() {
+    try {
+        const res = await fetch('/api/metrics');
+        const data = await res.json();
+        if (!data) return;
+
+        const baseline = {
+            'Accuracy': 0.8336, 'Precision': 0.6966, 'Recall': 0.6910,
+            'F1': 0.6927, 'QWK': 0.8809, 'AUC': 0.9217
+        };
+        const mapping = {
+            'Accuracy': 'acc', 'Precision': 'prec', 'Recall': 'rec',
+            'F1': 'f1', 'QWK': 'qwk', 'AUC': 'auc'
+        };
+
+        for (const [metric, key] of Object.entries(mapping)) {
+            const val = data.tta[metric];
+            const base = baseline[metric];
+            const delta = val - base;
+            const el = document.getElementById('cmp-' + key);
+            const elD = document.getElementById('cmp-' + key + '-d');
+            if (el) el.textContent = val.toFixed(4);
+            if (elD) {
+                const sign = delta >= 0 ? '+' : '';
+                elD.textContent = sign + delta.toFixed(4);
+                elD.style.color = delta >= 0 ? 'var(--green)' : 'var(--red)';
+            }
+        }
+    } catch(e) {
+        console.log('No metrics available', e);
+    }
+}
+loadMetrics();
+
+// Predict
+let useTTA = true;
+
+function setTTA(val, btn) {
+    useTTA = val;
+    document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tta-desc').textContent = val ? '5 augmentations averaged' : 'Single pass (faster)';
+}
+
+// Upload handling
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+const resultsGrid = document.getElementById('results-grid');
+
+['dragenter', 'dragover'].forEach(e => {
+    uploadZone.addEventListener(e, ev => { ev.preventDefault(); uploadZone.classList.add('dragover'); });
+});
+['dragleave', 'drop'].forEach(e => {
+    uploadZone.addEventListener(e, ev => { ev.preventDefault(); uploadZone.classList.remove('dragover'); });
+});
+uploadZone.addEventListener('drop', ev => { handleFiles(ev.dataTransfer.files); });
+fileInput.addEventListener('change', ev => { handleFiles(ev.target.files); });
+
+function handleFiles(files) {
+    Array.from(files).forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+        predictFile(file);
+    });
+}
+
+async function predictFile(file) {
+    const id = 'result-' + Date.now() + Math.random().toString(36).slice(2);
+    const imgUrl = URL.createObjectURL(file);
+
+    resultsGrid.insertAdjacentHTML('afterbegin', `
+        <div class="preview-card" id="${id}">
+            <img src="${imgUrl}">
+            <div class="preview-info">
+                <div class="result-label"><span class="spinner"></span> Analyzing...</div>
+                <div class="result-conf">${file.name}</div>
+            </div>
+        </div>
+    `);
+
+    try {
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('tta', useTTA.toString());
+
+        const res = await fetch('/api/predict', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error);
+
+        const colors = ['#22c55e', '#eab308', '#f97316', '#ef4444', '#dc2626'];
+        const sevLabels = ['No DR', 'Mild', 'Moderate', 'Severe', 'Proliferative'];
+        const conf = (data.confidence * 100).toFixed(1);
+
+        let probsHtml = '';
+        sevLabels.forEach((name, i) => {
+            const pct = (data.probabilities[name] * 100).toFixed(1);
+            const w = (data.probabilities[name] * 100).toFixed(0);
+            probsHtml += `
+            <div class="prob-bar">
+                <span class="name">${name}</span>
+                <div class="track"><div class="fill" style="width:${w}%; background:${colors[i]};"></div></div>
+                <span class="pct">${pct}%</span>
+            </div>`;
+        });
+
+        document.querySelector(`#${id} .preview-info`).innerHTML = `
+            <div class="result-label" style="color:${colors[data.class]};">Grade ${data.class}: ${data.label}</div>
+            <div class="result-conf">${file.name} — Confidence: ${conf}%</div>
+            ${probsHtml}
+        `;
+    } catch(e) {
+        document.querySelector(`#${id} .preview-info`).innerHTML = `
+            <div class="result-label" style="color:var(--red);">Error</div>
+            <div class="result-conf">${e.message}</div>
+        `;
+    }
+}
+</script>
+</body>
+</html>

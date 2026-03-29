@@ -1,0 +1,9 @@
+venv311/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+epoch_checkpoint.pth
+best_improved_efficientnetb5.pth
+train_images/
+*.png
+.claude/
